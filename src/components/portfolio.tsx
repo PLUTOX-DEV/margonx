@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Menu, X } from "lucide-react";
-import { chapters, crafts, needs, ticker, TG_URL, X_URL, type Need } from "@/lib/morgan";
+import { chapters, crafts, needs, ticker, TG_URL, workKinds, works, X_URL, type Need, type WorkKind } from "@/lib/morgan";
 
 function useReveal<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -42,6 +42,162 @@ function Cursor() {
     };
   }, []);
   return <div ref={ref} className="cursor-ring" aria-hidden="true" />;
+}
+
+function WorkArchive() {
+  const ref = useReveal<HTMLElement>();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [kind, setKind] = useState<WorkKind>("All");
+  const [id, setId] = useState(works[0].id);
+  const filtered = useMemo(
+    () => works.filter((item) => kind === "All" || item.kind === kind),
+    [kind],
+  );
+  const current = filtered.find((item) => item.id === id) ?? filtered[0];
+
+  const stageVideo = useRef<HTMLVideoElement>(null);
+  const [viewer, setViewer] = useState(false);
+
+  const step = (dir: number) => {
+    const index = filtered.findIndex((item) => item.id === current.id);
+    const next = filtered[(index + dir + filtered.length) % filtered.length];
+    if (next) setId(next.id);
+  };
+
+  const open = () => {
+    const dialog = dialogRef.current;
+    if (!dialog || dialog.open) return;
+    stageVideo.current?.pause();
+    setViewer(true);
+    document.documentElement.style.overflow = "hidden";
+    dialog.showModal();
+  };
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!dialogRef.current?.open) return;
+      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+      event.preventDefault();
+      const index = filtered.findIndex((item) => item.id === current.id);
+      const dir = event.key === "ArrowRight" ? 1 : -1;
+      const next = filtered[(index + dir + filtered.length) % filtered.length];
+      if (next) setId(next.id);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [filtered, current.id]);
+
+  return (
+    <section id="work" className="section reveal" ref={ref}>
+      <div className="section-head">
+        <p className="section-index">03 — Past work</p>
+        <h2>Pictures the prompts already made.</h2>
+        <p className="deck">
+          Codex cards, campaign stills, figures, and one short film. Each one started as a prompt
+          and was pushed until it held.
+        </p>
+      </div>
+      <div className="pills archive-filters" role="group" aria-label="Filter past work">
+        {workKinds.map((item) => (
+          <button
+            key={item}
+            className="pill"
+            type="button"
+            data-on={item === kind}
+            aria-pressed={item === kind}
+            onClick={() => setKind(item)}
+          >
+            {item}
+          </button>
+        ))}
+      </div>
+      <div className="archive-layout">
+        <div className="sheet" role="listbox" aria-label="Past prompts">
+          {filtered.map((item) => (
+            <button
+              key={item.id}
+              className="sheet-item"
+              type="button"
+              role="option"
+              data-film={item.video ? "true" : "false"}
+              aria-selected={item.id === current.id}
+              onClick={() => setId(item.id)}
+            >
+              <img src={item.src} alt="" width={160} height={200} />
+              <span className="sheet-copy">
+                <span className="sheet-kind">
+                  {item.index}
+                  {item.video ? " · Film" : ""}
+                </span>
+                <strong>{item.title}</strong>
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className="stage" key={current.id}>
+          <div className="stage-well">
+            {current.video ? (
+              <video
+                ref={stageVideo}
+                className="stage-video"
+                controls
+                playsInline
+                preload="metadata"
+                poster={current.src}
+              >
+                <source src={current.video} type="video/mp4" />
+              </video>
+            ) : (
+              <img className="stage-still" src={current.src} alt={current.alt} />
+            )}
+            <button className="open-tag" type="button" onClick={open}>
+              Open
+            </button>
+          </div>
+          <div className="stage-meta">
+            <p className="role-tag">
+              {current.kind} · {current.index}
+            </p>
+            <h3>{current.title}</h3>
+            <p>{current.line}</p>
+          </div>
+        </div>
+      </div>
+      <dialog
+        ref={dialogRef}
+        className="viewer"
+        aria-label={current.title}
+        onClose={() => {
+          setViewer(false);
+          document.documentElement.style.overflow = "";
+        }}
+      >
+        <div className="viewer-bar">
+          <p>
+            {current.index} — {current.title}
+          </p>
+          <div className="viewer-actions">
+            <button className="ghost-btn" type="button" onClick={() => step(-1)}>
+              Prev
+            </button>
+            <button className="ghost-btn" type="button" onClick={() => step(1)}>
+              Next
+            </button>
+            <button className="icon-btn" type="button" aria-label="Close" onClick={() => dialogRef.current?.close()}>
+              <X size={18} />
+            </button>
+          </div>
+        </div>
+        {viewer && current.video ? (
+          <video className="viewer-video" controls playsInline autoPlay poster={current.src}>
+            <source src={current.video} type="video/mp4" />
+          </video>
+        ) : null}
+        {viewer && !current.video ? <img src={current.src} alt={current.alt} /> : null}
+        <p className="viewer-line">{current.line}</p>
+      </dialog>
+    </section>
+  );
 }
 
 export function Portfolio() {
@@ -132,6 +288,9 @@ export function Portfolio() {
           <a href="#still" onClick={(event) => { event.preventDefault(); go("still"); }}>
             Still
           </a>
+          <a href="#work" onClick={(event) => { event.preventDefault(); go("work"); }}>
+            Work
+          </a>
           <a href="#brief" onClick={(event) => { event.preventDefault(); go("brief"); }}>
             Collab
           </a>
@@ -164,6 +323,9 @@ export function Portfolio() {
         </button>
         <button className="menu-link" type="button" onClick={() => go("still")}>
           Still
+        </button>
+        <button className="menu-link" type="button" onClick={() => go("work")}>
+          Work
         </button>
         <button className="menu-link" type="button" onClick={() => go("brief")}>
           Collab
@@ -330,9 +492,11 @@ export function Portfolio() {
           </blockquote>
         </section>
 
+        <WorkArchive />
+
         <section id="brief" className="section reveal" ref={briefRef}>
           <div className="section-head">
-            <p className="section-index">03 — Collab</p>
+            <p className="section-index">04 — Collab</p>
             <h2>Tell me the project. I’ll meet you in the room.</h2>
           </div>
           <div className="brief-grid">
